@@ -106,44 +106,7 @@ fn belief_validation_and_maximum_weights_are_bounded() {
 }
 
 #[test]
-fn area_lethal_means_at_least_one_target_not_whole_encounter() {
-    let mut facts = state();
-    facts.enemies = vec![
-        EnemyFacts {
-            enemy_id: 1,
-            hp: 5,
-            max_hp: 5,
-        },
-        EnemyFacts {
-            enemy_id: 2,
-            hp: 100,
-            max_hp: 100,
-        },
-    ];
-    let card = CardSpec {
-        card_id: 1,
-        cost: 0,
-        damage: 5,
-        hits: 1,
-        block: 0,
-        target: TargetDomain::AllEnemies,
-    };
-    assert!(exact_lethal(&card, &facts, CardTarget::AllEnemies).unwrap());
-    assert_eq!(
-        exact_card_damage(&card, &facts, CardTarget::AllEnemies)
-            .unwrap()
-            .damage,
-        10
-    );
-    facts.enemies.clear();
-    assert_eq!(
-        exact_lethal(&card, &facts, CardTarget::AllEnemies),
-        Err(CalculatorError::InvalidTarget)
-    );
-}
-
-#[test]
-fn defeated_enemies_remain_observable_but_cannot_receive_actions() {
+fn area_lethality_requires_a_living_enemy_within_per_target_damage() {
     let mut facts = state();
     facts.enemies = vec![
         EnemyFacts {
@@ -154,7 +117,12 @@ fn defeated_enemies_remain_observable_but_cannot_receive_actions() {
         EnemyFacts {
             enemy_id: 2,
             hp: 5,
-            max_hp: 5,
+            max_hp: 6,
+        },
+        EnemyFacts {
+            enemy_id: 3,
+            hp: 100,
+            max_hp: 100,
         },
     ];
     let single_target = CardSpec {
@@ -177,11 +145,18 @@ fn defeated_enemies_remain_observable_but_cannot_receive_actions() {
         exact_card_damage(&all_targets, &facts, CardTarget::AllEnemies)
             .unwrap()
             .damage,
-        5
+        10
     );
     assert!(exact_lethal(&all_targets, &facts, CardTarget::AllEnemies).unwrap());
 
+    facts.enemies[1].hp = 6;
+    assert_eq!(
+        exact_lethal(&all_targets, &facts, CardTarget::AllEnemies),
+        Ok(false)
+    );
+
     facts.enemies[1].hp = 0;
+    facts.enemies[2].hp = 0;
     assert_eq!(
         exact_card_damage(&all_targets, &facts, CardTarget::AllEnemies),
         Err(CalculatorError::InvalidTarget)
@@ -189,4 +164,10 @@ fn defeated_enemies_remain_observable_but_cannot_receive_actions() {
 
     facts.enemies[1].max_hp = 0;
     assert_eq!(facts.validate(), Err(CalculatorError::MalformedObservation));
+
+    facts.enemies.clear();
+    assert_eq!(
+        exact_lethal(&all_targets, &facts, CardTarget::AllEnemies),
+        Err(CalculatorError::InvalidTarget)
+    );
 }
